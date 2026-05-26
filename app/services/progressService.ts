@@ -7,6 +7,8 @@ import {
   courses,
   enrollments,
   LessonProgressStatus,
+  users,
+  pointsTransactions,
 } from "~/db/schema";
 
 // ─── Progress Service ───
@@ -257,6 +259,74 @@ export function getNextIncompleteLesson(userId: number, courseId: number) {
   }
 
   return null;
+}
+
+export interface PointsAwardResult {
+  pointsEarned: number;
+  newTotalPoints: number;
+  isFirstCompletion: boolean;
+}
+
+const POINTS_PER_LESSON = 10;
+
+/**
+ * Award points for completing a lesson.
+ * Only awards points on first completion (idempotent).
+ * Returns the points earned and the user's new total.
+ */
+export function awardPointsForLessonCompletion(
+  userId: number,
+  lessonId: number
+): PointsAwardResult {
+  // Check if this is the first time completing this lesson
+  const existingProgress = getLessonProgress(userId, lessonId);
+  const isFirstCompletion =
+    !existingProgress || existingProgress.status !== LessonProgressStatus.Completed;
+
+  // Get current user data
+  const user = db
+    .select({ totalPoints: users.totalPoints })
+    .from(users)
+    .where(eq(users.id, userId))
+    .get();
+
+  if (!user) {
+    throw new Error("User not found");
+  }
+
+  if (!isFirstCompletion) {
+    // Already completed, no points awarded
+    return {
+      pointsEarned: 0,
+      newTotalPoints: user.totalPoints,
+      isFirstCompletion: false,
+    };
+  }
+
+  // Award points for first completion
+  const newTotalPoints = user.totalPoints + POINTS_PER_LESSON;
+
+  // Update user's total points
+  db.update(users)
+    .set({ totalPoints: newTotalPoints })
+    .where(eq(users.id, userId))
+    .run();
+
+  // Record the transaction
+  db.insert(pointsTransactions)
+    .values({
+      userId,
+      amount: POINTS_PER_LESSON,
+      reason: "lesson_complete",
+      metadata: JSON.stringify({ lessonId }),
+    })
+    .run();
+
+  return {
+    pointsEarned: POINTS_PER_LESSON,
+    newTotalPoints,
+    isFirstCompletion: true,
+  };
 }
 
 export function getRecentlyProgressedCourses(
