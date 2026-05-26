@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
+import { eq } from "drizzle-orm";
 import { createTestDb, seedBaseData } from "~/test/setup";
 import * as schema from "~/db/schema";
 
@@ -23,6 +24,7 @@ import {
   getTotalLessonCount,
   isLessonCompleted,
   getNextIncompleteLesson,
+  awardPointsForLessonCompletion,
 } from "./progressService";
 
 // Helper to create a module with lessons in the test db
@@ -422,6 +424,74 @@ describe("progressService", () => {
 
     it("returns 0 for a course with no lessons", () => {
       expect(getTotalLessonCount(base.course.id)).toBe(0);
+    });
+  });
+
+  describe("awardPointsForLessonCompletion", () => {
+    it("awards 10 points when completing a lesson for the first time", () => {
+      const { lessons } = createModuleWithLessons(base.course.id, "Module 1", 1, 1);
+
+      const result = awardPointsForLessonCompletion(base.user.id, lessons[0].id);
+
+      expect(result.pointsEarned).toBe(10);
+      expect(result.newTotalPoints).toBe(10);
+      expect(result.isFirstCompletion).toBe(true);
+    });
+
+    it("does not award points when lesson was already completed", () => {
+      const { lessons } = createModuleWithLessons(base.course.id, "Module 1", 1, 1);
+
+      // First completion: award points, then mark complete
+      const firstResult = awardPointsForLessonCompletion(base.user.id, lessons[0].id);
+      expect(firstResult.pointsEarned).toBe(10);
+      markLessonComplete(base.user.id, lessons[0].id);
+
+      const userAfterFirst = testDb
+        .select({ totalPoints: schema.users.totalPoints })
+        .from(schema.users)
+        .where(eq(schema.users.id, base.user.id))
+        .get();
+      expect(userAfterFirst!.totalPoints).toBe(10);
+
+      // Try to complete again - should not award more points
+      const result = awardPointsForLessonCompletion(base.user.id, lessons[0].id);
+
+      expect(result.pointsEarned).toBe(0);
+      expect(result.newTotalPoints).toBe(10);
+      expect(result.isFirstCompletion).toBe(false);
+    });
+
+    it("records a points transaction for first completion", () => {
+      const { lessons } = createModuleWithLessons(base.course.id, "Module 1", 1, 1);
+
+      awardPointsForLessonCompletion(base.user.id, lessons[0].id);
+
+      const transactions = testDb
+        .select()
+        .from(schema.pointsTransactions)
+        .where(eq(schema.pointsTransactions.userId, base.user.id))
+        .all();
+
+      expect(transactions).toHaveLength(1);
+      expect(transactions[0].amount).toBe(10);
+      expect(transactions[0].reason).toBe("lesson_complete");
+      expect(transactions[0].metadata).toContain(String(lessons[0].id));
+    });
+
+    it("accumulates points across multiple lesson completions", () => {
+      const { lessons } = createModuleWithLessons(base.course.id, "Module 1", 1, 3);
+
+      awardPointsForLessonCompletion(base.user.id, lessons[0].id);
+      awardPointsForLessonCompletion(base.user.id, lessons[1].id);
+      awardPointsForLessonCompletion(base.user.id, lessons[2].id);
+
+      const user = testDb
+        .select({ totalPoints: schema.users.totalPoints })
+        .from(schema.users)
+        .where(eq(schema.users.id, base.user.id))
+        .get();
+
+      expect(user!.totalPoints).toBe(30);
     });
   });
 

@@ -15,6 +15,7 @@ import {
   getLessonProgressForCourse,
   markLessonComplete,
   markLessonInProgress,
+  awardPointsForLessonCompletion,
 } from "~/services/progressService";
 import {
   getLastWatchPosition,
@@ -301,8 +302,17 @@ export async function action({ params, request }: Route.ActionArgs) {
   const intent = formData.get("intent");
 
   if (intent === "mark-complete") {
-    markLessonComplete(currentUserId, lessonId);
-    return { success: true };
+    // First award points (checks if first completion), then mark complete
+    const pointsResult = awardPointsForLessonCompletion(currentUserId, lessonId);
+    const progress = markLessonComplete(currentUserId, lessonId);
+    return {
+      success: true,
+      gamification: {
+        pointsEarned: pointsResult.pointsEarned,
+        newTotalPoints: pointsResult.newTotalPoints,
+        isFirstCompletion: pointsResult.isFirstCompletion,
+      },
+    };
   }
 
   if (intent === "submit-quiz") {
@@ -396,6 +406,16 @@ export default function LessonViewer({ loaderData }: Route.ComponentProps) {
 
   const isCompleted =
     lessonStatus === LessonProgressStatus.Completed || justCompleted;
+
+  // Show XP toast when points are earned
+  useEffect(() => {
+    if (fetcher.data?.gamification?.pointsEarned) {
+      toast.success(`+${fetcher.data.gamification.pointsEarned} XP`, {
+        description: `Total: ${fetcher.data.gamification.newTotalPoints} points`,
+        icon: "🏆",
+      });
+    }
+  }, [fetcher.data?.gamification]);
 
   // Navigate to next lesson after marking complete
   useEffect(() => {
