@@ -1,6 +1,6 @@
 # ISSUES
 
-Local issue files from `issues/` are provided at start of context. Parse them to understand the open issues.
+Issues are in GitHub.
 
 You will work on the AFK issues only, not the HITL ones.
 

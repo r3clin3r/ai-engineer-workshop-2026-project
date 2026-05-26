@@ -13,6 +13,10 @@ import {
 } from "~/services/progressService";
 import { getCountryTierInfo, COUNTRIES } from "~/lib/ppp";
 import { isTeamAdmin } from "~/services/teamService";
+import {
+  getGamificationState,
+  getUserGamificationData,
+} from "~/services/gamificationService";
 
 export async function loader({ request }: Route.LoaderArgs) {
   const users = getAllUsers();
@@ -46,6 +50,14 @@ export async function loader({ request }: Route.LoaderArgs) {
       })
     : [];
 
+  // Fetch gamification data for current user
+  const userGamificationData = currentUserId
+    ? getUserGamificationData(currentUserId)
+    : null;
+  const gamificationState = userGamificationData
+    ? getGamificationState(userGamificationData)
+    : null;
+
   return {
     users: users.map((u) => ({ id: u.id, name: u.name, role: u.role })),
     currentUser: currentUser
@@ -61,6 +73,7 @@ export async function loader({ request }: Route.LoaderArgs) {
     countryTierInfo,
     countries: COUNTRIES,
     isTeamAdmin: currentUserId ? isTeamAdmin(currentUserId) : false,
+    gamification: gamificationState,
   };
 }
 
@@ -73,6 +86,7 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
     countryTierInfo,
     countries,
     isTeamAdmin: userIsTeamAdmin,
+    gamification,
   } = loaderData;
 
   return (
@@ -81,6 +95,7 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
         currentUser={currentUser}
         recentCourses={recentCourses}
         isTeamAdmin={userIsTeamAdmin}
+        gamification={gamification}
       />
       <main className="flex-1 overflow-y-auto">
         <Outlet />

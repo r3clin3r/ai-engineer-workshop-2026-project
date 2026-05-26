@@ -37,6 +37,10 @@ export const users = sqliteTable("users", {
   role: text("role").notNull().$type<UserRole>(),
   avatarUrl: text("avatar_url"),
   bio: text("bio"),
+  totalPoints: integer("total_points").notNull().default(0),
+  currentStreak: integer("current_streak").notNull().default(0),
+  bestStreak: integer("best_streak").notNull().default(0),
+  lastLessonCompletedAt: text("last_lesson_completed_at"),
   createdAt: text("created_at")
     .notNull()
     .$defaultFn(() => new Date().toISOString()),
@@ -249,6 +253,19 @@ export const videoWatchEvents = sqliteTable("video_watch_events", {
     .references(() => lessons.id),
   eventType: text("event_type").notNull(),
   positionSeconds: real("position_seconds").notNull(),
+  createdAt: text("created_at")
+    .notNull()
+    .$defaultFn(() => new Date().toISOString()),
+});
+
+export const pointsTransactions = sqliteTable("points_transactions", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  userId: integer("user_id")
+    .notNull()
+    .references(() => users.id),
+  amount: integer("amount").notNull(),
+  reason: text("reason").notNull(), // 'lesson_complete', 'course_complete', 'daily_streak', 'first_lesson'
+  metadata: text("metadata"), // JSON: { lessonId?, courseId?, streakDay? }
   createdAt: text("created_at")
     .notNull()
     .$defaultFn(() => new Date().toISOString()),
